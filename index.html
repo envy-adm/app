@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ad-Serving Safety Check</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Animated Liquid Wave Gauge Styles */
+    .liquid-gauge {
+      position: relative;
+      width: 220px;
+      height: 220px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #1e293b, #0b1120);
+      box-shadow:
+        0 0 0 6px rgba(30, 41, 59, 0.9),
+        0 0 0 8px var(--gauge-ring, #334155),
+        0 20px 45px -10px rgba(0, 0, 0, 0.7),
+        inset 0 4px 20px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      transition: box-shadow 0.6s ease;
+    }
+
+    .liquid-fill-container {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 100%;
+      transform: translateY(var(--fill-offset, 100%));
+      transition: transform 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    .liquid-body {
+      position: absolute;
+      top: 14px;
+      left: 0;
+      right: 0;
+      bottom: -20px;
+      background: linear-gradient(180deg, var(--liquid-primary, #10b981) 0%, var(--liquid-secondary, #047857) 100%);
+      transition: background 0.6s ease;
+    }
+
+    .wave-svg {
+      position: absolute;
+      top: -12px;
+      left: 0;
+      width: 200%;
+      height: 28px;
+      fill: var(--liquid-primary, #10b981);
+      transition: fill 0.6s ease;
+    }
+
+    .wave-front {
+      animation: waveSlideFront 3.4s linear infinite;
+      opacity: 0.95;
+    }
+
+    .wave-back {
+      top: -15px;
+      fill: var(--liquid-secondary, #059669);
+      opacity: 0.55;
+      animation: waveSlideBack 5.2s linear infinite;
+    }
+
+    @keyframes waveSlideFront {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    @keyframes waveSlideBack {
+      0% { transform: translateX(-50%); }
+      100% { transform: translateX(0); }
+    }
+
+    .gauge-gloss {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.14) 0%,
+        rgba(255, 255, 255, 0.03) 38%,
+        rgba(255, 255, 255, 0) 60%
+      );
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-6 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <main class="w-full max-w-md flex flex-col items-center justify-center">
+    <!-- Animated Liquid-Filled Score Circle -->
+    <div id="liquid-gauge" class="liquid-gauge" role="img" aria-label="Ad-serving safety score percentage gauge">
+      <div id="liquid-fill" class="liquid-fill-container">
+        <svg class="wave-svg wave-back" viewBox="0 0 1200 120" preserveAspectRatio="none">
+          <path d="M0,40 C150,90 350,0 600,45 C850,90 1050,0 1200,40 L1200,120 L0,120 Z"></path>
+        </svg>
+        <svg class="wave-svg wave-front" viewBox="0 0 1200 120" preserveAspectRatio="none">
+          <path d="M0,45 C200,0 400,95 600,45 C800,0 1000,95 1200,45 L1200,120 L0,120 Z"></path>
+        </svg>
+        <div class="liquid-body"></div>
+      </div>
+
+      <div class="gauge-gloss"></div>
+
+      <!-- Centered Score Text -->
+      <div class="relative z-10 w-full h-full flex flex-col items-center justify-center text-center px-4 select-none">
+        <span id="score-percentage" class="text-5xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.75)]">
+          0%
+        </span>
+        <span id="score-sub-label" class="text-[11px] font-semibold uppercase tracking-widest text-slate-200/90 mt-1.5 drop-shadow">
+          Checking...
+        </span>
+      </div>
+    </div>
+
+    <!-- Ad Block Detected & Solution Points (Shown only when scan finishes with score < 70) -->
+    <div id="adblock-warning" class="hidden w-full mt-7 text-left space-y-4">
+      <div class="text-center">
+        <h2 class="text-xl font-bold text-rose-400 tracking-tight">Ad Block Detected</h2>
+        <p class="text-xs text-slate-400 mt-1">Follow these steps to improve your score:</p>
+      </div>
+
+      <ol class="space-y-2.5 text-sm text-slate-200 bg-slate-800/70 border border-slate-700/80 rounded-2xl p-4">
+        <li class="flex items-start gap-3">
+          <span class="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
+          <span>Turn off ad-blocking DNS or proxy network.</span>
+        </li>
+        <li class="flex items-start gap-3">
+          <span class="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
+          <span>Check that your internet connection is stable.</span>
+        </li>
+        <li class="flex items-start gap-3">
+          <span class="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
+          <span>Update your browser to the latest version.</span>
+        </li>
+      </ol>
+
+      <div class="text-center pt-1">
+        <button
+          id="retest-btn"
+          type="button"
+          class="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+        >
+          <span id="retest-label">Re-test</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // 10 Target Hosts (8 Ad Networks + First 2 Device Maker Telemetry Hosts)
+      const TARGET_HOSTS = [
+        { host: 'pagead2.googlesyndication.com', vendor: 'Google Ads' },
+        { host: 'adservice.google.com', vendor: 'Google Ad Services' },
+        { host: 'stats.g.doubleclick.net', vendor: 'DoubleClick' },
+        { host: 'ad.doubleclick.net', vendor: 'DoubleClick' },
+        { host: 'adtago.s3.amazonaws.com', vendor: 'Amazon Ads' },
+        { host: 'advice-ads.s3.amazonaws.com', vendor: 'Amazon Ads' },
+        { host: 'static.media.net', vendor: 'Media.net' },
+        { host: 'ads30.adcolony.com', vendor: 'AdColony' },
+        { host: 'iadsdk.apple.com', vendor: 'Apple Telemetry' },
+        { host: 'metrics.icloud.com', vendor: 'Apple Telemetry' }
+      ];
+
+      const state = {
+        isRunning: false,
+        runId: 0,
+        hasRedirected: false,
+        hostResults: {}
+      };
+
+      const els = {
+        liquidGauge: document.getElementById('liquid-gauge'),
+        liquidFill: document.getElementById('liquid-fill'),
+        scorePercentage: document.getElementById('score-percentage'),
+        scoreSubLabel: document.getElementById('score-sub-label'),
+        adblockWarning: document.getElementById('adblock-warning'),
+        retestBtn: document.getElementById('retest-btn'),
+        retestLabel: document.getElementById('retest-label')
+      };
+
+      function getSafeRedirectUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const rawRedirect = params.get('redirect');
+        if (!rawRedirect) return null;
+
+        try {
+          const parsed = new URL(rawRedirect, window.location.origin);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return parsed.href;
+          }
+        } catch (e) {
+          return null;
+        }
+        return null;
+      }
+
+      function calculateScore() {
+        const allStatuses = Object.values(state.hostResults);
+        const total = TARGET_HOSTS.length;
+        const reachable = allStatuses.filter((s) => s === 'reachable').length;
+        const pending = allStatuses.filter((s) => s === 'pending').length;
+        const score = total > 0 ? Math.round((reachable / total) * 100) : 0;
+        return { total, reachable, pending, score };
+      }
+
+      function updateUI() {
+        const { total, pending, score } = calculateScore();
+
+        els.scorePercentage.textContent = `${score}%`;
+        els.liquidFill.style.setProperty('--fill-offset', `${100 - Math.max(0, Math.min(100, score))}%`);
+
+        // Color coding
+        let primaryColor, secondaryColor, ringColor;
+        if (score < 70) {
+          primaryColor = score <= 30 ? '#f43f5e' : '#f59e0b';
+          secondaryColor = score <= 30 ? '#be123c' : '#b45309';
+          ringColor = score <= 30 ? 'rgba(244, 63, 94, 0.45)' : 'rgba(245, 158, 11, 0.45)';
+        } else {
+          primaryColor = '#10b981';
+          secondaryColor = '#047857';
+          ringColor = 'rgba(16, 185, 129, 0.45)';
+        }
+
+        els.liquidGauge.style.setProperty('--liquid-primary', primaryColor);
+        els.liquidGauge.style.setProperty('--liquid-secondary', secondaryColor);
+        els.liquidGauge.style.setProperty('--gauge-ring', ringColor);
+
+        if (pending > 0) {
+          els.scoreSubLabel.textContent = `Checking (${total - pending}/${total})`;
+          els.adblockWarning.classList.add('hidden');
+        } else if (score < 70) {
+          els.scoreSubLabel.textContent = 'Ad Block Detected';
+          els.adblockWarning.classList.remove('hidden');
+        } else {
+          const targetUrl = getSafeRedirectUrl();
+          els.adblockWarning.classList.add('hidden');
+
+          if (targetUrl) {
+            els.scoreSubLabel.textContent = 'Redirecting...';
+            if (!state.hasRedirected) {
+              state.hasRedirected = true;
+              setTimeout(() => {
+                window.location.replace(targetUrl);
+              }, 500);
+            }
+          } else {
+            els.scoreSubLabel.textContent = 'Safe to Show Ads';
+          }
+        }
+      }
+
+      function runHostChecks(currentRunId) {
+        const probes = TARGET_HOSTS.map(({ host }) => {
+          return new Promise((resolve) => {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 3500);
+
+            const finalize = (status) => {
+              clearTimeout(timeoutId);
+              if (state.runId === currentRunId) {
+                state.hostResults[host] = status;
+                updateUI();
+              }
+              resolve();
+            };
+
+            fetch(`https://${host}/`, {
+              mode: 'no-cors',
+              cache: 'no-store',
+              credentials: 'omit',
+              signal: controller.signal
+            })
+              .then(() => finalize('reachable'))
+              .catch(() => finalize('blocked'));
+          });
+        });
+
+        return Promise.all(probes);
+      }
+
+      async function runAllTests() {
+        const currentRunId = ++state.runId;
+        state.isRunning = true;
+        els.retestBtn.disabled = true;
+        els.retestLabel.textContent = 'Testing...';
+
+        TARGET_HOSTS.forEach(({ host }) => {
+          state.hostResults[host] = 'pending';
+        });
+
+        updateUI();
+        await runHostChecks(currentRunId);
+
+        if (state.runId === currentRunId) {
+          state.isRunning = false;
+          els.retestBtn.disabled = false;
+          els.retestLabel.textContent = 'Re-test';
+        }
+      }
+
+      els.retestBtn.addEventListener('click', () => {
+        if (!state.isRunning) {
+          runAllTests();
+        }
+      });
+
+      window.addEventListener('DOMContentLoaded', runAllTests);
+    })();
+  </script>
+</body>
+</html>
